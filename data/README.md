@@ -73,9 +73,12 @@ Para **inferencia en tiempo real** (via pipelines o API):
 ### `raw/DATOS_CRUDOS.csv`
 
 Dataset maestro que contiene **todos los reportes METAR** del aeropuerto
-SKBO desde 2013 hasta la fecha más reciente ingresada. Cada fila es un
+SKBO desde 2006 hasta la fecha más reciente ingresada. Cada fila es un
 reporte METAR con las columnas originales del sistema SIMFAC, incluyendo
 `FECHA_REPORTE`, `HORA_REPORTE`, `TIPO_REPORTE` y `TEXTO_REPORTE`.
+
+Se genera desde `skbo_metar.xlsx` con `pipelines/construir_dataset_skbo.py`,
+que descarta cualquier reporte que no sea de SKBO (Bogotá).
 
 Este archivo se versiona con **DVC** (Data Version Control). El archivo
 `.dvc` correspondiente se rastrea con Git, mientras que el CSV real se
