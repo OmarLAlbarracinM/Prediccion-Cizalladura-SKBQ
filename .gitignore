@@ -1,6 +1,10 @@
-.csv
+*.csv
 .env
 __pycache__/
 *.py[cod]
 .venv/
 *.egg-info/
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+.claude/worktrees/
