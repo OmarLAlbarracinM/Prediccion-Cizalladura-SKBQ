@@ -266,15 +266,15 @@ pipeline replica exactamente las transformaciones del notebook
 | `seleccionar_columnas_base(df)` | Reduce a las columnas necesarias. |
 | `procesar_viento(df)` | Parsea dirección/velocidad/ráfaga, aplica forward-fill a VRB, cap a 40 kt, redondea a hora, genera `dir_sin` y `dir_cos`. |
 | `resamplear_e_interpolar(df)` | Resamplea a frecuencia horaria con agregación (mean para dir/intensidad/temp, max para ráfaga). Interpola gaps linealmente. |
-| `normalizar_con_scaler(df, ruta_scalers)` | **Modo fit:** calcula nuevos scalers y los guarda en `models/`. **Modo transform:** aplica scalers pre-existentes (para inferencia). |
+| `normalizar_con_scaler(df, ruta_scalers, ajustar)` | Aplica los scalers del entrenamiento. Solo con `ajustar=True` los recalcula y sobrescribe. |
 | `exportar_dataset(df, ruta_csv)` | Guarda el CSV transformado. |
 
 **Dos modos de operación:**
 
 | Modo | Cuándo usarlo | Comando |
 |------|--------------|---------|
-| **Entrenamiento** (`fit`) | Cuando reentrenamos el modelo con datos nuevos | `python pipelines/preparar_datos_lstm.py --input ... --output ...` |
-| **Predicción** (`transform`) | Cuando hacemos inferencia con datos recientes | `python pipelines/preparar_datos_lstm.py --input ... --output ... --scalers models/scaler` |
+| **Entrenamiento** (`fit`) | Cuando reentrenamos el modelo con datos nuevos | `python pipelines/preparar_datos_lstm.py --input ... --output ... --fit-scalers` |
+| **Predicción** (`transform`) | Cuando hacemos inferencia con datos recientes | `python pipelines/preparar_datos_lstm.py --input ... --output ...` |
 
 La diferencia crítica: en modo entrenamiento se calcula la media y
 desviación estándar de los datos. En modo predicción se **reutilizan**
@@ -284,16 +284,16 @@ coherencia.
 **Uso:**
 
 ```bash
-# Modo entrenamiento (genera scalers en models/)
+# Modo entrenamiento: SOBRESCRIBE los scalers. Usar solo con el histórico completo
 python pipelines/preparar_datos_lstm.py \
-    --input data/Processed/skbo_ventana.csv \
-    --output data/Processed/skbo_ventana_transformada.csv
+    --input <historico.csv> \
+    --output <historico_transformado.csv> \
+    --fit-scalers
 
 # Modo predicción (usa scalers existentes)
 python pipelines/preparar_datos_lstm.py \
     --input data/Processed/skbo_ventana.csv \
-    --output data/Processed/skbo_ventana_transformada.csv \
-    --scalers models/scaler
+    --output data/Processed/skbo_ventana_transformada.csv
 ```
 
 ---
@@ -317,7 +317,7 @@ automatizable.
 | `cargar_datos(ruta)` | Lee y valida el CSV transformado. |
 | `cargar_scalers(ruta_csv)` | Busca scalers en `models/` (prioridad) o en la carpeta del CSV. |
 | `preparar_ventana_inicial(df)` | Extrae los últimos 20 registros como ventana inicial. |
-| `obtener_exogenas_futuras(df, horizon)` | Extrae temperatura y rocío para las horas futuras (o forward-fill si no hay datos). |
+| `obtener_exogenas_futuras(df, horizon)` | Repite la última temperatura y rocío conocidos. |
 | `predecir_autoregresivo(modelo, ventana, exog, horizon)` | Bucle de predicción iterativa. En cada paso: predice → concatena → desliza ventana. |
 | `convertir_a_fisico(preds_descaled)` | Convierte `(dir_sin, dir_cos)` → grados, recorta intensidad negativa. |
 | `generar_pronostico_df(direccion, intensidad)` | Crea DataFrame con análisis de cizalladura hora a hora. |

@@ -30,6 +30,11 @@ from pathlib import Path
 
 import pandas as pd
 
+try:
+    from validacion_metar import OACI, filtrar_aeropuerto
+except ImportError:
+    from pipelines.validacion_metar import OACI, filtrar_aeropuerto
+
 
 def cargar_datos(ruta_csv: Path) -> pd.DataFrame:
     """Carga el CSV crudo de reportes METAR.
@@ -287,7 +292,7 @@ def exportar_dataset(df: pd.DataFrame, ruta_exportacion: Path) -> None:
     )
 
 
-def ejecutar_pipeline(ruta_entrada: Path, ruta_salida: Path) -> None:
+def ejecutar_pipeline(ruta_entrada: Path, ruta_salida: Path, oaci: str = OACI) -> None:
     """Orquesta la ejecución completa del pipeline de preprocesamiento.
 
     Ejecuta las 6 etapas en orden: carga → limpieza → fechas →
@@ -296,8 +301,9 @@ def ejecutar_pipeline(ruta_entrada: Path, ruta_salida: Path) -> None:
     Args:
         ruta_entrada: Ruta del CSV crudo de entrada.
         ruta_salida: Ruta del CSV procesado de salida.
+        oaci: Aeropuerto esperado; se rechaza un archivo de otro.
     """
-    df_raw = cargar_datos(ruta_entrada)
+    df_raw = filtrar_aeropuerto(cargar_datos(ruta_entrada), "TEXTO_REPORTE", oaci)
     df_raw = eliminar_registros_invalidos(df_raw)
     df_raw = normalizar_fechas(df_raw)
     df_raw = tokenizar_metar(df_raw)
@@ -323,8 +329,10 @@ def main() -> None:
         help="Ruta de salida del CSV procesado (default: data/raw/DATOS_PROCESADOS.csv)",
     )
 
+    parser.add_argument("--oaci", default=OACI, help=f"Aeropuerto esperado (default: {OACI})")
+
     args = parser.parse_args()
-    ejecutar_pipeline(Path(args.input), Path(args.output))
+    ejecutar_pipeline(Path(args.input), Path(args.output), args.oaci)
 
 
 if __name__ == "__main__":

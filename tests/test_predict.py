@@ -5,8 +5,8 @@ Cubren el comportamiento funcional del servicio completo: disponibilidad del ser
 carga del modelo, estructura del contrato JSON, validez fisica de las predicciones
 y manejo correcto de inputs invalidos.
 
-Por defecto apuntan al servicio publico en Render. Para probar una instancia local
-(docker compose up), cambiar BASE_URL a "http://localhost:8000".
+Por defecto apuntan a http://localhost:8000 (docker compose up) y se omiten si no hay
+servidor. Para otro destino, definir la variable de entorno BASE_URL.
 
 Ejecucion:
     pip install pytest httpx
@@ -18,6 +18,22 @@ import httpx
 import pytest
 
 BASE_URL = os.getenv("BASE_URL", "http://localhost:8000")
+
+
+def _servidor_disponible() -> bool:
+    try:
+        httpx.get(f"{BASE_URL}/health", timeout=5)
+        return True
+    except httpx.TransportError:
+        return False
+
+
+# Son pruebas de integracion: necesitan un servidor. Si BASE_URL se define de forma
+# explicita se ejecutan siempre, para que un servicio caido sea un fallo y no un salto.
+pytestmark = pytest.mark.skipif(
+    "BASE_URL" not in os.environ and not _servidor_disponible(),
+    reason=f"No hay servidor en {BASE_URL}; levantalo o define BASE_URL",
+)
 
 # Tiempo de espera en segundos. La primera llamada puede tardar si el servicio
 # estuvo inactivo mas de 15 minutos (plan gratuito de Render).

@@ -23,7 +23,6 @@ Uso:
 from __future__ import annotations
 
 import argparse
-import warnings
 from pathlib import Path
 
 import joblib
@@ -120,31 +119,12 @@ def preparar_ventana_inicial(df: pd.DataFrame) -> np.ndarray:
 
 
 def obtener_exogenas_futuras(df: pd.DataFrame, horizon: int) -> np.ndarray:
+    """Repite la última temperatura y rocío conocidos para las H horas futuras.
+
+    Todas las filas del CSV son pasado: ninguna puede usarse como valor futuro.
     """
-    Obtiene temperatura y rocío para las H horas futuras.
-    Si no hay suficientes datos, repite el último valor conocido (forward-fill).
-    """
-    exo_cols = ["temperatura", "rocio"]
-
-    # Registros disponibles después de la ventana histórica
-    disponibles = len(df) - N_BACK
-
-    if disponibles >= horizon:
-        # Tenemos datos exógenos reales para todo el horizonte
-        exo = df[exo_cols].iloc[N_BACK : N_BACK + horizon].to_numpy(dtype=np.float32)
-    else:
-        # Forward-fill con el último valor conocido
-        ultimo = df[exo_cols].iloc[-1].to_numpy(dtype=np.float32)
-        exo = np.tile(ultimo, (horizon, 1))
-        if horizon - disponibles > 0:
-            warnings.warn(
-                f"Solo hay {disponibles} registros futuros disponibles. "
-                f"Se rellenan las {horizon - disponibles} horas restantes con "
-                f"forward-fill (último valor conocido).",
-                UserWarning,
-            )
-
-    return exo  # forma (horizon, 2)
+    ultimo = df[["temperatura", "rocio"]].iloc[-1].to_numpy(dtype=np.float32)
+    return np.tile(ultimo, (horizon, 1))  # forma (horizon, 2)
 
 
 def predecir_autoregresivo(
@@ -405,7 +385,7 @@ def main() -> None:
             print("diferentes a los del conjunto de entrada actual.")
             print("\nSugerencias:")
             print("  1. Re-genera el CSV de entrada con:")
-            print("     python pipelines/preparar_datos_lstm.py --input ... --output ... --scalers models/scaler")
+            print("     python pipelines/preparar_datos_lstm.py --input ... --output ...")
             print("  2. Usa --raw-output para obtener los valores escalados.")
             print("!" * 60)
             # Mantenemos los valores para que se muestre la tabla de Cizalladura/Causa

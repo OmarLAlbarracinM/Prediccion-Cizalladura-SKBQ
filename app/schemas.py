@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 class PredictRequest(BaseModel):
     metar_observations: Optional[List[str]] = Field(
         default=None,
-        description="Strings METAR crudos en orden cronologico. Si se omite, la API descarga automaticamente las ultimas horas desde SIMFAC.",
+        description="Strings METAR crudos del aeropuerto. El ultimo debe tener menos de 3 horas. Si se omite, la API descarga automaticamente las ultimas horas desde SIMFAC.",
         examples=[
             [
                 "SKBO 190000Z 13005KT 9999 FEW020 14/10 Q1025",
@@ -63,7 +63,7 @@ class PredictResponse(BaseModel):
     prediction_horizon_hours: int = Field(examples=[6])
     wind_direction_deg: float = Field(description="Direccion predicha para H+01 en grados", examples=[135.0])
     wind_speed_kt: float = Field(description="Velocidad predicha para H+01 en nudos", examples=[4.2])
-    wind_gust_kt: float = Field(description="Rafaga maxima en el horizonte predicho en nudos", examples=[5.1])
+    wind_gust_kt: float = Field(description="Velocidad media maxima del horizonte en nudos. El modelo no predice rafagas", examples=[5.1])
     windshear_alert: bool = Field(description="True si alguna hora del horizonte presenta cizalladura", examples=[True])
     forecast: List[HourForecast]
     generated_at: str = Field(description="Timestamp UTC de generacion en ISO-8601", examples=["2026-05-19T02:00:00Z"])

@@ -162,10 +162,10 @@ Paso a paso:
 
 ### Caso 3: Enviar observaciones METAR propias
 
-Usar este caso cuando se dispone de datos propios y no se quiere depender de SIMFAC. Se requieren minimo 20 registros horarios consecutivos.
+Usar este caso cuando se dispone de datos propios y no se quiere depender de SIMFAC. Se requieren minimo 20 horas con reporte; en las ultimas 20 horas pueden faltar hasta 4.
 
 Paso a paso:
-1. Preparar la lista de strings METAR en orden cronologico (del mas antiguo al mas reciente)
+1. Preparar la lista de strings METAR de SKBO. El orden no importa, pero el mas reciente debe tener menos de 3 horas
 2. Enviar la lista en el campo `metar_observations`
 3. Leer la respuesta normalmente; el campo `data_source` indicara `"provided"`
 
@@ -186,7 +186,7 @@ curl -X POST https://skbo-wind-api.onrender.com/predict \
 
 ## 4. Reporte tecnico de experimentos (pruebas de la API)
 
-El repositorio incluye un conjunto de pruebas automatizadas en `tests/test_predict.py` que validan el comportamiento funcional de los endpoints. Las pruebas se ejecutan contra el servicio publico desplegado, lo que equivale a una prueba de integracion end-to-end que cubre el stack completo: red, servidor, modelo y respuesta JSON.
+El repositorio incluye un conjunto de pruebas automatizadas en `tests/test_predict.py` que validan el comportamiento funcional de los endpoints. Las pruebas se ejecutan contra un servidor (local o desplegado), lo que equivale a una prueba de integracion end-to-end que cubre el stack completo: red, servidor, modelo y respuesta JSON.
 
 ### Pruebas implementadas
 
@@ -209,16 +209,14 @@ El repositorio incluye un conjunto de pruebas automatizadas en `tests/test_predi
 ### Como ejecutar las pruebas
 
 ```bash
-pip install pytest httpx
-pytest tests/test_predict.py -v
+pip install -r requirements-dev.txt
+pytest tests
 ```
 
-Para apuntar a una instancia local (deploy con Docker):
+`tests/test_fase0.py` corre sin red ni servidor. Las de `test_predict.py` usan `http://localhost:8000` y se omiten si no hay servidor. Para probar el servicio publico:
 
 ```bash
-# Editar BASE_URL en tests/test_predict.py:
-# BASE_URL = "http://localhost:8000"
-pytest tests/test_predict.py -v
+BASE_URL=https://skbo-wind-api.onrender.com pytest tests/test_predict.py -v
 ```
 
 ---
@@ -227,8 +225,8 @@ pytest tests/test_predict.py -v
 
 | Metodo | Ruta | Descripcion |
 |---|---|---|
-| GET | `/health` | Estado del servicio y del modelo |
-| POST | `/predict` | Genera prediccion de viento a N horas |
+| GET | `/health` | Estado del servicio y del modelo (503 si el modelo no esta cargado) |
+| POST | `/predict` | Genera prediccion de viento a N horas (400 si los METAR no sirven, 503 si falla SIMFAC) |
 | GET | `/docs` | Documentacion interactiva (Swagger UI) |
 
 ---
@@ -242,6 +240,7 @@ Copiar `.env.example` a `.env` para personalizar la configuracion antes de levan
 | `AIRPORT_CODE` | `SKBO` | Codigo OACI del aeropuerto |
 | `MODEL_PATH` | `models/best_model_20h.h5` | Ruta al modelo entrenado |
 | `PORT` | `8000` | Puerto de escucha del servidor |
+| `MAX_METAR_AGE_HOURS` | `3` | Antiguedad maxima del ultimo METAR |
 | `LOG_LEVEL` | `info` | Nivel de log (`debug`, `info`, `warning`) |
 
 ---

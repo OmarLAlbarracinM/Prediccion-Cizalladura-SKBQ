@@ -20,12 +20,12 @@ Este documento describe paso a paso cómo ejecutar el pipeline completo de predi
 
 ## Regla Importante: Scalers
 
-El modelo fue entrenado con **scalers calculados sobre datos históricos completos (2013-2024)**. Para que las predicciones sean coherentes, al procesar datos nuevos debes usar esos mismos scalers. El pipeline busca automáticamente en `models/`; solo usa `--scalers` si necesitas apuntar a otra ubicación.
+El modelo fue entrenado con **scalers calculados sobre datos históricos completos (2013-2024)**. Para que las predicciones sean coherentes, al procesar datos nuevos debes usar esos mismos scalers. El pipeline los toma de `models/` por defecto y nunca los modifica, salvo que uses `--fit-scalers`.
 
 | Modo | Comando |
 |------|---------|
-| **Predicción** (datos nuevos) | Usa `--scalers models/scaler` (o déjalo en blanco, busca en `models/` por defecto) |
-| **Entrenamiento** (dataset histórico completo) | Omite `--scalers` (calcula nuevos y los guarda en `models/`) |
+| **Predicción** (datos nuevos) | Sin opciones adicionales |
+| **Entrenamiento** (modelo nuevo) | `--fit-scalers`: recalcula y **sobrescribe** los scalers |
 
 ---
 
@@ -48,7 +48,7 @@ python pipelines\ventana_metar.py `
 python pipelines\preparar_datos_lstm.py `
     --input data\Processed\skbo_ventana.csv `
     --output data\Processed\skbo_ventana_transformada.csv `
-    --scalers models\scaler
+   
 
 # 5. Generar predicción a 6 horas con tabla de Cizalladura y Causa
 python pipelines\prediccion_lstm.py `
@@ -78,7 +78,7 @@ cd C:\Users\edwin\OneDrive\Documents\GitHub\Prediccion-Cizalladura-SKBQ
 python pipelines\ventana_metar.py --oaci SKBO --hours 50 --output data\Processed\skbo_ventana.csv
 
 :: 4. Preparar datos con scalers del entrenamiento
-python pipelines\preparar_datos_lstm.py --input data\Processed\skbo_ventana.csv --output data\Processed\skbo_ventana_transformada.csv --scalers models\scaler
+python pipelines\preparar_datos_lstm.py --input data\Processed\skbo_ventana.csv --output data\Processed\skbo_ventana_transformada.csv
 
 :: 5. Generar predicción
 python pipelines\prediccion_lstm.py --model models\best_model_20h.h5 --input data\Processed\skbo_ventana_transformada.csv --output data\Processed\prediccion_lstm.csv --horizon 6
@@ -104,8 +104,7 @@ python pipelines/ventana_metar.py \
 # 4. Preparar datos con scalers del entrenamiento
 python pipelines/preparar_datos_lstm.py \
     --input data/Processed/skbo_ventana.csv \
-    --output data/Processed/skbo_ventana_transformada.csv \
-    --scalers models/scaler
+    --output data/Processed/skbo_ventana_transformada.csv
 
 # 5. Generar predicción
 python pipelines/prediccion_lstm.py \
@@ -160,7 +159,9 @@ H+06             30.5          3.8          False              ninguna
 |-----------|-------------|---------|
 | `--input` | CSV crudo con columna `METAR` | `data/Processed/skbo_ventana.csv` |
 | `--output` | CSV transformado | `data/Processed/skbo_ventana_transformada.csv` |
-| `--scalers` | Ruta base de scalers pre-entrenados | `None` (modo fit) |
+| `--scalers` | Ruta base de scalers pre-entrenados | `models/scaler` |
+| `--fit-scalers` | Recalcula y sobrescribe los scalers | Desactivado |
+| `--oaci` | Aeropuerto esperado; rechaza otros | `SKBO` |
 
 ### `prediccion_lstm.py`
 
@@ -180,7 +181,7 @@ Si ya tienes `data\Processed\skbo_ventana.csv`, solo ejecuta los pasos 4 y 5:
 
 ```powershell
 # PowerShell
-python pipelines\preparar_datos_lstm.py --input data\Processed\skbo_ventana.csv --output data\Processed\skbo_ventana_transformada.csv --scalers models\scaler
+python pipelines\preparar_datos_lstm.py --input data\Processed\skbo_ventana.csv --output data\Processed\skbo_ventana_transformada.csv
 
 python pipelines\prediccion_lstm.py --model models\best_model_20h.h5 --input data\Processed\skbo_ventana_transformada.csv --output data\Processed\prediccion_lstm.csv --horizon 6
 ```

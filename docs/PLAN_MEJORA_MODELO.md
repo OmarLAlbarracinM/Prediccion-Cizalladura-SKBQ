@@ -35,7 +35,7 @@ Validación en 2025 (8.730 horas). Se reproduce con `python -m experimentos.diag
 |---|---|---|---|---|---|---|
 | Persistencia (repetir el último dato) | 1,63 | 2,35 | 3,07 | 38,4° | 56,4° | 71,9° |
 | Climatología (promedio por mes y hora) | 1,70 | 1,70 | 1,70 | 51,5° | 51,5° | 51,5° |
-| **LSTM como corre hoy en la API** | 1,34 | 2,17 | 2,46 | 34,0° | 48,6° | 63,5° |
+| **LSTM como corría en la API antes de la fase 0** | 1,34 | 2,17 | 2,46 | 34,0° | 48,6° | 63,5° |
 | LSTM con la última temperatura (arreglo) | 1,34 | 1,56 | 1,93 | 34,0° | 40,9° | 50,5° |
 | LSTM con temperatura futura real (notebook)* | 1,34 | 1,47 | 1,51 | 34,0° | 39,8° | 43,5° |
 | GBM directo, mismas 5 variables | 1,33 | 1,51 | 1,58 | 34,4° | 41,2° | 44,5° |
@@ -48,9 +48,9 @@ Validación en 2025 (8.730 horas). Se reproduce con `python -m experimentos.diag
 
 | # | Hallazgo | Evidencia | Prioridad |
 |---|---|---|---|
-| M1 | La API usa temperatura de hace unas 10 h como futura (`_get_exog` en `app/model.py`) | Velocidad a H+6: 2,46 contra 1,93 kt | Crítica |
+| M1 | La API usa temperatura de hace unas 10 h como futura (`_get_exog` en `app/model.py`). **Corregido en la fase 0** | Velocidad a H+6: 2,46 contra 1,93 kt | Crítica |
 | M2 | El notebook evalúa con temperatura futura real | 1,51 kt reportables, 1,93 alcanzables con este modelo | Crítica |
-| M3 | El pipeline por lotes escala dos veces y puede sobrescribir los scalers | `preparar_datos_lstm.py`, `normalizar_con_scaler` | Crítica |
+| M3 | El pipeline por lotes escala dos veces y puede sobrescribir los scalers. **Corregido en la fase 0** | `preparar_datos_lstm.py`, `normalizar_con_scaler` | Crítica |
 | M4 | La regla de 30° o 10 kt entre horas no describe un peligro | Se cumple en 40 % de las horas; 65 % de los casos con 5 kt o menos | Alta |
 | M5 | El modelo casi no detecta esos cambios | Recall 0,05 con el arreglo; 0,10 con temperatura futura | Alta |
 | M6 | El pronóstico autorregresivo acumula error | El GBM directo, sin datos futuros, gana a H+6 | Alta |
@@ -150,20 +150,26 @@ El error queda muy por debajo de 30°, así que el corte es conservador. Calibra
 ## 6. Plan de trabajo
 
 ### Fase 0 — Corregir lo que está mal
-- [ ] Usar la última temperatura conocida en `_get_exog` y en `obtener_exogenas_futuras` (M1).
-- [ ] Quitar el doble escalado y exigir una opción explícita para reajustar scalers (M3).
-- [ ] Filtrar temperatura, rocío y presión fuera de rango (M10).
-- [ ] Rechazar reportes de otro aeropuerto en la ingesta y el preprocesamiento.
-- [ ] Corregir el cambio de mes en METAR enviados por el usuario y rechazar datos viejos.
-- [ ] Devolver 503 si SIMFAC falla y un `/health` que falle sin modelo.
-- [ ] Pruebas unitarias sin red para cada punto.
+- [x] Usar la última temperatura conocida en `_get_exog` y en `obtener_exogenas_futuras` (M1).
+- [x] Quitar el doble escalado y exigir una opción explícita (`--fit-scalers`) para reajustar scalers (M3).
+- [x] Filtrar temperatura y rocío fuera de rango (M10). La presión no es entrada del modelo; se filtrará si se agrega en E2.
+- [x] Rechazar reportes de otro aeropuerto en la ingesta y el preprocesamiento.
+- [x] Corregir el cambio de mes en METAR enviados por el usuario y rechazar datos de más de 3 h.
+- [x] Devolver 503 si SIMFAC falla y un `/health` que falle sin modelo.
+- [x] Pruebas unitarias sin red para cada punto (`tests/test_fase0.py`).
+- [x] Hallado durante la fase: exigir 20 horas realmente observadas (la interpolación permitía pasar con 2 reportes).
+- [x] Hallado durante la fase: ordenar por fecha antes de rellenar VRB y conservar el signo bajo cero (`M01`).
 
-**Listo cuando:** la API reproduce la fila "LSTM con la última temperatura" y las pruebas pasan sin internet.
+**Listo cuando:** la API reproduce la fila "LSTM con la última temperatura" y las pruebas pasan sin internet. **Cumplido el 2026-12-23**, sin probar aún contra SIMFAC real ni desplegar.
+
+El modelo entrenado no cambió: M10 solo protege los datos nuevos hasta que se reentrene.
 
 ### Fase 1 — Base reproducible
 - [ ] Un solo módulo de preprocesamiento para entrenamiento, pipeline y API.
 - [ ] Tratar VRB como categoría propia, no como dirección inventada (M9).
 - [ ] Marcar horas imputadas y excluirlas del objetivo y de las métricas (M11).
+- [ ] Corregir la ingesta: por defecto lee `skbo.csv`, cuyas columnas y separador no coinciden con el dataset maestro.
+- [ ] Usar la hora del propio METAR: SIMFAC marca los reportes de las :30 con la hora anterior.
 - [ ] Script de entrenamiento con configuración y semillas (M12).
 - [ ] Script de evaluación con las reglas de la sección 4 y los criterios de la sección 5.
 

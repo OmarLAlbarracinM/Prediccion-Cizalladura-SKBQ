@@ -4,10 +4,10 @@ import os
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
 
 from app.model import ModelManager
-from app.preprocessing import build_feature_matrix
+from app.preprocessing import FuenteNoDisponible, build_feature_matrix
 from app.schemas import HealthResponse, HourForecast, PredictRequest, PredictResponse
 
 _model = ModelManager()
@@ -34,9 +34,11 @@ app = FastAPI(
 
 
 @app.api_route("/health", methods=["GET", "HEAD"], response_model=HealthResponse, tags=["sistema"])
-def health():
+def health(response: Response):
+    if not _model.is_loaded:
+        response.status_code = 503
     return HealthResponse(
-        status="ok",
+        status="ok" if _model.is_loaded else "error",
         model="loaded" if _model.is_loaded else "error",
         airport=_model.airport_code,
         model_version="lstm_v1_skbo_20h",
@@ -54,6 +56,8 @@ def predict(request: PredictRequest = None):
             scaler_X=_model.scaler_X,
             airport_code=_model.airport_code,
         )
+    except FuenteNoDisponible as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
@@ -66,7 +70,7 @@ def predict(request: PredictRequest = None):
 
     forecast_items = [HourForecast(**f) for f in result["forecast"]]
 
-    # Rafaga: max intensidad predicha (proxy si el modelo no predice rafaga directamente)
+    # El modelo no predice rafagas: el campo lleva la velocidad media maxima del horizonte
     max_gust = max(f.wind_speed_kt for f in forecast_items)
     windshear_alert = any(f.windshear for f in forecast_items if f.windshear is not None)
 

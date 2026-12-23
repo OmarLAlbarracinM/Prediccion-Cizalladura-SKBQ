@@ -16,6 +16,11 @@ import numpy as np
 import pandas as pd
 from sklearn.preprocessing import StandardScaler
 
+try:
+    from validacion_metar import OACI, anular_fuera_de_rango, filtrar_aeropuerto, leer_temp_rocio
+except ImportError:
+    from pipelines.validacion_metar import OACI, anular_fuera_de_rango, filtrar_aeropuerto, leer_temp_rocio
+
 
 def cargar_datos(ruta: Path) -> pd.DataFrame:
     """Carga el CSV crudo con reportes METAR y valida su contenido.
@@ -123,8 +128,9 @@ def extraer_variables(df: pd.DataFrame) -> pd.DataFrame:
     """Extrae viento, temperatura y rocío de los tokens METAR.
 
     El viento se extrae del token posicional [2]. La temperatura y
-    el rocío se buscan con regex ``\d{1,3}/\d{1,3}`` porque su
-    posición varía según la cantidad de grupos de nubosidad.
+    el rocío se buscan en todos los tokens porque su posición varía
+    según la cantidad de grupos de nubosidad; los valores imposibles
+    se anulan.
 
     Args:
         df: DataFrame con columna ``tokens``.
@@ -135,28 +141,9 @@ def extraer_variables(df: pd.DataFrame) -> pd.DataFrame:
     df["viento"] = df["tokens"].str[2]
     print(f"  Columna 'viento' extraída de tokens[2]")
 
-    def buscar_temp_rocio(tokens_list):
-        if tokens_list is None:
-            return np.nan
-        if isinstance(tokens_list, str):
-            tokens_list = [tokens_list]
-        elif not isinstance(tokens_list, (list, tuple, np.ndarray)):
-            return np.nan
-        if len(tokens_list) == 0:
-            return np.nan
-
-        for token in tokens_list:
-            if token is not None:
-                token_str = str(token).strip()
-                patron_con_barra = r"(\d{1,3}(?:\.\d+)?)\s*/\s*(\d{1,3}(?:\.\d+)?)"
-                match = re.search(patron_con_barra, token_str)
-                if match:
-                    return f"{match.group(1)}/{match.group(2)}"
-        return np.nan
-
-    df["temperatura_rocio"] = df["tokens"].apply(buscar_temp_rocio)
-    df["temperatura"] = df["temperatura_rocio"].str.split("/").str[0]
-    df["rocio"] = df["temperatura_rocio"].str.split("/").str[1]
+    pares = [leer_temp_rocio(t) for t in df["tokens"]]
+    df[["temperatura", "rocio"]] = pd.DataFrame(pares, index=df.index, dtype=float)
+    df = anular_fuera_de_rango(df)
     print(
         f"  Temperatura/Rocío extraídos. Nulos temperatura: {df['temperatura'].isna().sum()}"
     )
@@ -307,34 +294,34 @@ RUTA_SCALERS = Path("models")
 
 
 def normalizar_con_scaler(
-    df: pd.DataFrame, ruta_scalers_existentes: Path | None = None
+    df: pd.DataFrame, ruta_scalers: Path = RUTA_SCALERS / "scaler", ajustar: bool = False
 ) -> None:
+    """Escala las 5 features una sola vez, con ``scaler_X``.
+
+    ``scaler_y`` solo sirve para desescalar la salida del modelo. Con
+    ``ajustar=True`` se recalculan ambos y se sobrescriben en disco.
+    """
     features_modelo = ["dir_sin", "dir_cos", "intensidad_kt", "temperatura", "rocio"]
     targets = ["dir_sin", "dir_cos", "intensidad_kt"]
+    ruta_scaler_x = ruta_scalers.with_name("scaler_X.pkl")
+    ruta_scaler_y = ruta_scalers.with_name("scaler_y.pkl")
 
-    RUTA_SCALERS.mkdir(parents=True, exist_ok=True)
-    ruta_scaler_x = RUTA_SCALERS / "scaler_X.pkl"
-    ruta_scaler_y = RUTA_SCALERS / "scaler_y.pkl"
-
-    if ruta_scalers_existentes is not None:
-        # Modo predicción: usar scalers del entrenamiento (transform, no fit)
-        scaler_X = joblib.load(ruta_scalers_existentes.with_name("scaler_X.pkl"))
-        scaler_y = joblib.load(ruta_scalers_existentes.with_name("scaler_y.pkl"))
-        df[features_modelo] = scaler_X.transform(df[features_modelo])
-        df[targets] = scaler_y.transform(df[targets])
-        print("  Normalización con StandardScaler (modo transform usando scalers del entrenamiento)")
-    else:
-        # Modo entrenamiento: ajustar scalers con los datos de entrada
-        scaler_X = StandardScaler()
-        df[features_modelo] = scaler_X.fit_transform(df[features_modelo])
-        scaler_y = StandardScaler()
-        df[targets] = scaler_y.fit_transform(df[targets])
+    if ajustar:
+        scaler_X = StandardScaler().fit(df[features_modelo].to_numpy())
+        scaler_y = StandardScaler().fit(df[targets].to_numpy())
+        ruta_scaler_x.parent.mkdir(parents=True, exist_ok=True)
         joblib.dump(scaler_X, ruta_scaler_x)
         joblib.dump(scaler_y, ruta_scaler_y)
-        print("  Normalización con StandardScaler aplicada (modo fit)")
+        print(f"  Scalers recalculados y guardados en {ruta_scaler_x.parent}")
+    else:
+        if not ruta_scaler_x.exists():
+            raise FileNotFoundError(
+                f"No existe {ruta_scaler_x}. Usa --fit-scalers solo para entrenar un modelo nuevo."
+            )
+        scaler_X = joblib.load(ruta_scaler_x)
+        print(f"  Usando los scalers del entrenamiento: {ruta_scaler_x}")
 
-    print(f"  scaler_X guardado: {ruta_scaler_x}")
-    print(f"  scaler_y guardado: {ruta_scaler_y}")
+    df[features_modelo] = scaler_X.transform(df[features_modelo].to_numpy())
 
 
 def exportar_dataset(df: pd.DataFrame, ruta_csv: Path) -> None:
@@ -361,31 +348,30 @@ def main():
     )
     parser.add_argument(
         "--scalers",
-        default=None,
-        help=(
-            "Ruta base de los scalers pre-entrenados para modo predicción "
-            "(default: models/scaler). Si se omite, se calculan nuevos scalers con fit_transform "
-            "y se guardan en models/."
-        ),
+        default=str(RUTA_SCALERS / "scaler"),
+        help="Ruta base de los scalers (default: models/scaler)",
     )
+    parser.add_argument(
+        "--fit-scalers",
+        action="store_true",
+        help="Recalcula y SOBRESCRIBE los scalers. Solo para entrenar un modelo nuevo",
+    )
+    parser.add_argument("--oaci", default=OACI, help=f"Aeropuerto esperado (default: {OACI})")
     args = parser.parse_args()
 
     ruta_entrada = Path(args.input).resolve()
     ruta_salida = Path(args.output).resolve()
-    ruta_scalers = Path(args.scalers).resolve() if args.scalers else RUTA_SCALERS / "scaler"
+    ruta_scalers = Path(args.scalers).resolve()
 
     print("=" * 60)
     print("PIPELINE COMPLETO DE PREPARACIÓN DE DATOS LSTM")
     print("=" * 60)
     print(f"INPUT : {ruta_entrada}")
     print(f"OUTPUT: {ruta_salida}")
-    if args.scalers:
-        print(f"SCALERS: {ruta_scalers} (modo transform)")
-    else:
-        print(f"SCALERS: {RUTA_SCALERS} (modo fit)")
+    print(f"SCALERS: {ruta_scalers} (modo {'fit' if args.fit_scalers else 'transform'})")
 
     print("\n[1/8] Cargando datos...")
-    df = cargar_datos(ruta_entrada)
+    df = filtrar_aeropuerto(cargar_datos(ruta_entrada), "METAR", args.oaci)
 
     print("\n[2/8] Eliminando registros NIL...")
     df = eliminar_registros_nil(df)
@@ -407,7 +393,7 @@ def main():
     df = resamplear_e_interpolar(df)
 
     print("\n[8/8] Normalizando con StandardScaler y exportando...")
-    normalizar_con_scaler(df, ruta_scalers if args.scalers else None)
+    normalizar_con_scaler(df, ruta_scalers, ajustar=args.fit_scalers)
     exportar_dataset(df, ruta_salida)
 
     print("\n" + "=" * 60)

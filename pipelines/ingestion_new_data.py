@@ -35,6 +35,11 @@ from pathlib import Path
 import pandas as pd
 from pandas.errors import ParserError
 
+try:
+    from validacion_metar import OACI, filtrar_aeropuerto
+except ImportError:
+    from pipelines.validacion_metar import OACI, filtrar_aeropuerto
+
 
 def ensure_directories(raw_dir: Path, new_data_dir: Path) -> None:
     """Crea los directorios de datos si no existen.
@@ -256,6 +261,7 @@ def main() -> None:
         default="data/raw",
         help="Directorio para respaldos (default: data/raw)",
     )
+    parser.add_argument("--oaci", default=OACI, help=f"Aeropuerto esperado (default: {OACI})")
     args = parser.parse_args()
 
     project_root = Path(".").resolve()
@@ -277,6 +283,8 @@ def main() -> None:
     print("Dataset nuevo:", df_new.shape)
 
     validate_columns(df_raw, df_new)
+    df_raw = filtrar_aeropuerto(df_raw, "TEXTO_REPORTE", args.oaci)
+    df_new = filtrar_aeropuerto(df_new, "TEXTO_REPORTE", args.oaci)
     df_combined = combine_datasets(df_raw, df_new)
 
     backup_path = backup_file(raw_path, backup_dir)

@@ -53,7 +53,7 @@ class ModelManager:
 
     @property
     def is_loaded(self) -> bool:
-        return self.model is not None
+        return all(x is not None for x in (self.model, self.scaler_X, self.scaler_y))
 
     def load(self) -> None:
         _patch_keras_dense()
@@ -91,11 +91,11 @@ class ModelManager:
         }
 
     def _get_exog(self, df: pd.DataFrame, horizon: int) -> np.ndarray:
-        exo_cols = ["temperatura", "rocio"]
-        disponibles = len(df) - N_BACK
-        if disponibles >= horizon:
-            return df[exo_cols].iloc[N_BACK : N_BACK + horizon].to_numpy(dtype=np.float32)
-        ultimo = df[exo_cols].iloc[-1].to_numpy(dtype=np.float32)
+        """Repite la ultima temperatura y rocio conocidos.
+
+        Todas las filas de ``df`` son pasado: ninguna puede usarse como valor futuro.
+        """
+        ultimo = df[["temperatura", "rocio"]].iloc[-1].to_numpy(dtype=np.float32)
         return np.tile(ultimo, (horizon, 1))
 
     def _predict_autoregressive(

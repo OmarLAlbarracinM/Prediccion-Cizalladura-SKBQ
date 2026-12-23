@@ -61,7 +61,7 @@ Clase `ModelManager` que encapsula:
 - **Inferencia autoregresiva:** dado un DataFrame con al menos 20 horas
   de historia, predice iterativamente las próximas N horas. En cada paso,
   la predicción del modelo se concatena con las variables exógenas
-  (temperatura y punto de rocío) y se desliza la ventana temporal.
+  (se repite la última temperatura y rocío conocidos) y se desliza la ventana.
 - **Conversión física:** transforma las componentes seno/coseno de la
   dirección predicha a grados meteorológicos `[0°, 360°)` y recorta
   intensidades negativas.
@@ -86,6 +86,8 @@ Funcionalidades:
   componentes seno y coseno para evitar la discontinuidad en 0°/360°.
 - **Resampleo horario e interpolación:** agrega los datos a frecuencia
   horaria y rellena gaps con interpolación lineal.
+- **Validación:** exige 20 horas observadas, máximo 4 huecos en la ventana
+  y un último reporte de menos de 3 horas (`MAX_METAR_AGE_HOURS`).
 - **Escalado:** aplica el `scaler_X` pre-entrenado (solo `transform`,
   nunca `fit`).
 

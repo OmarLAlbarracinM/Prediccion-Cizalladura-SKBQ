@@ -120,9 +120,10 @@ nuevos al dataset de entrenamiento):
 
 ```bash
 python pipelines/preparar_datos_lstm.py \
-    --input data/Processed/skbo_ventana.csv \
-    --output data/Processed/skbo_ventana_transformada.csv
-# (sin --scalers = modo fit → genera nuevos scalers en models/)
+    --input <historico.csv> \
+    --output <historico_transformado.csv> \
+    --fit-scalers
+# Sobrescribe models/scaler_*.pkl: solo para entrenar un modelo nuevo
 ```
 
 ### Despliegue Docker

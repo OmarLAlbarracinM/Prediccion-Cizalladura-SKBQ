@@ -11,7 +11,8 @@ JSON, validez física de las predicciones y manejo de errores.
 
 ```
 tests/
-└── test_predict.py    # Pruebas de integración contra la API desplegada
+├── test_fase0.py      # Pruebas sin red: temperatura, escalado, fechas, errores
+└── test_predict.py    # Pruebas de integración contra una API en ejecución
 ```
 
 ## `test_predict.py`
@@ -46,16 +47,16 @@ de la API:
 
 ### Infraestructura de pruebas
 
-**Entorno de ejecución:** por defecto las pruebas apuntan al servicio
-público desplegado en Render:
+**Entorno de ejecución:** `test_fase0.py` no necesita red ni servidor.
+`test_predict.py` usa `http://localhost:8000` y se omite si no hay
+servidor. Para el servicio público, define `BASE_URL`; en ese caso un
+servicio caído cuenta como fallo:
 
-```python
-BASE_URL = "https://skbo-wind-api.onrender.com"
-TIMEOUT = 120  # segundos (la primera llamada puede tardar por cold start)
+```bash
+BASE_URL=https://skbo-wind-api.onrender.com pytest tests/test_predict.py -v
 ```
 
-**Para pruebas locales:** cambiar `BASE_URL` a `http://localhost:8000`
-y levantar el servicio con Docker Compose:
+**Para pruebas locales:** levantar el servicio con Docker Compose:
 
 ```bash
 docker compose up --build -d
@@ -64,7 +65,7 @@ docker compose up --build -d
 **Dependencias de pruebas:**
 
 ```bash
-pip install pytest httpx
+pip install -r requirements-dev.txt
 ```
 
 > **Nota:** `httpx` se usa en lugar de `requests` porque es más moderno
@@ -75,7 +76,7 @@ pip install pytest httpx
 
 ```bash
 # Ejecutar todas las pruebas
-pytest tests/test_predict.py -v
+pytest tests
 
 # Ejecutar solo pruebas de health
 pytest tests/test_predict.py::TestHealth -v

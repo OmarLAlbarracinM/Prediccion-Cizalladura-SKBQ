@@ -17,26 +17,23 @@ from pathlib import Path
 
 import pandas as pd
 
-
-def filtrar_aeropuerto(df: pd.DataFrame, oaci: str = "SKBO") -> pd.DataFrame:
-    """Conserva solo los reportes cuyo texto empieza por ``oaci``."""
-    es_oaci = df["TEXTO_REPORTE"].astype("string").str.match(rf"{oaci}\b", na=False)
-    return df[es_oaci].reset_index(drop=True)
+try:
+    from validacion_metar import OACI, filtrar_aeropuerto
+except ImportError:
+    from pipelines.validacion_metar import OACI, filtrar_aeropuerto
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--input", default="data/raw/skbo_metar.xlsx")
     parser.add_argument("--output", default="data/raw/DATOS_CRUDOS.csv")
-    parser.add_argument("--oaci", default="SKBO")
+    parser.add_argument("--oaci", default=OACI)
     args = parser.parse_args()
 
     df = pd.read_excel(args.input, dtype=object)
     # Excel codifica el retorno de carro como el texto literal "_x000D_".
     df["TEXTO_REPORTE"] = df["TEXTO_REPORTE"].str.replace("_x000D_", "\r", regex=False)
-    limpio = filtrar_aeropuerto(df, args.oaci)
-    if limpio.empty:
-        raise ValueError(f"No hay reportes de {args.oaci} en {args.input}")
+    limpio = filtrar_aeropuerto(df, "TEXTO_REPORTE", args.oaci)
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
     limpio.to_csv(args.output, index=False, lineterminator="\n")
     print(f"Leídos {len(df):,} | descartados {len(df) - len(limpio):,} | guardados {len(limpio):,}")
